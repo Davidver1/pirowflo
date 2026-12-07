@@ -66,7 +66,6 @@ class DataLogger():
 
 
     def elapsedtime(self):
-        print(self.fullstop)
         if self.fullstop == False:
             elaspedtimecalc = int(time.time() - self.starttime)
             self.WRValues.update({'elapsedtime':elaspedtimecalc})
@@ -117,16 +116,14 @@ class DataLogger():
             event = event.replace(" ", "0")
             self.WRValues.update({'total_distance_m': int((event[1:6]))})
             pace_inst = int(event[6])*60 + int(event[7:9])
-            if self.SmartRowHalt == True:
+            # At a halt both pace and speed are 0. Before, the speed was calculated from the
+            # pace after it had been set to 0, so a halted rower reported a speed but no pace.
+            if self.SmartRowHalt == True or pace_inst == 0:
                 self.WRValues.update({'instantaneous pace': 0})
                 self.WRValues.update({'speed': 0})
             else:
                 self.WRValues.update({'instantaneous pace': pace_inst})
-            if pace_inst != 0:
-                speed = int(500 * 100 / pace_inst) # speed in cm/s
-                self.WRValues.update({'speed': speed})
-            else:
-                self.WRValues.update({'speed': 0})
+                self.WRValues.update({'speed': int(500 * 100 / pace_inst)}) # speed in cm/s
             pace_avg = int(event[9])*60 + int(event[10:12])
             self.WRValues.update({'pace_avg': pace_avg})
             self.elapsedtime()
@@ -147,7 +144,7 @@ class DataLogger():
                 self.fullstop = False
             self.elapsedtime()
 
-        print(self.WRValues)
+        logger.debug(self.WRValues)
 
 
 def connectSR(manager,smartrow):
@@ -196,15 +193,27 @@ def main(in_q, ble_out_q,ant_out_q):
     sleep(1)
     SRtoBLEANT.Initial_reset = True # this should help to check if the first reset has been performed
 
+    ext_hr_time = None
     while True:
-        if not in_q.empty():
-            ResetRequest_ble = in_q.get()
-            print(ResetRequest_ble)
-            reset(smartrow)
-        else:
-            pass
-        ble_out_q.append(SRtoBLEANT.WRValues)
-        ant_out_q.append(SRtoBLEANT.WRValues)
+        while not in_q.empty():  # drain: heart rate keeps coming in while we wait for the SmartRow
+            # The queue carries reset requests from the BLE thread ("reset_ble") and heart
+            # rate from an ANT+ strap ("hr <bpm>", from the ANT thread). Only the first is a
+            # reset; treating every message as one reset the SmartRow with each heartbeat.
+            message = in_q.get()
+            parts = message.split()
+            if parts and parts[0] == "hr":
+                SRtoBLEANT.WRValues.update({'heart_rate': int(parts[1])})
+                ext_hr_time = time.time()
+            else:
+                print(message)
+                reset(smartrow)
+        if ext_hr_time is not None and time.time() - ext_hr_time > 30:  # don't report stale values
+            SRtoBLEANT.WRValues.update({'heart_rate': 0})
+            ext_hr_time = None
+        # Hand out copies: the BLE thread converts the values it gets in place (to int), which
+        # changed this thread's own values while it was still updating them.
+        ble_out_q.append(deepcopy(SRtoBLEANT.WRValues))
+        ant_out_q.append(deepcopy(SRtoBLEANT.WRValues))
         sleep(0.1)
 
 if __name__ == '__main__':
