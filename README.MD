@@ -211,6 +211,12 @@ ANTUSB-m stick and a USB Bluetooth dongle.
   off. From 90 s later PiRowFlo looks for it again and connects as soon as a pull of the handle wakes it. Apps
   stay connected to PiRowFlo meanwhile. Set `PIROWFLO_SMARTROW_REST_S` (seconds, `0` = stay connected) in the
   same place as above to change this. A lost connection (battery, out of range) is also connected again.
+- FTMS rower as input (`-i ftms`, programs `pirowflo_FTMS_Rower_*`): PiRowFlo connects to a rower that advertises
+  the Bluetooth Fitness Machine Service (FTMS), for example a WaterRower S4 with the Bluetooth ComModule, and
+  passes its data on over BLE and/or ANT+ (for example to a Garmin watch over ANT+ FE-C). The rower is found by the FTMS service, not by name; other machine types and PiRowFlo itself are
+  skipped. To use one rower only, set `PIROWFLO_FTMS_DEVICE` to its MAC address or name (same place as above).
+  The connection uses the USB dongle like the SmartRow (`PIROWFLO_FTMS_ADAPTER` overrides it). Nothing is
+  written to the rower. If the connection is lost, the program exits and supervisord starts it again.
 - `services/update-bt-cfg.sh` sets the iOS connection parameters on the same radio as the BLE server. To use
   another one, pass it as first argument in `ExecStart` of `/etc/systemd/system/update-bt-cfg.service` (for
   example `.../update-bt-cfg.sh hci1`) and run `sudo systemctl daemon-reload`.
@@ -258,7 +264,8 @@ If the script waterrowerthreads is started with -h or --help it shows the availa
     +--------------------------------------------------------------+
 
     To begin choose an interface from where the data will be taken from either the 
-    S4 Monitor connected via USB or the smartrow pulley via bluetooth low energy
+    S4 Monitor connected via USB, the smartrow pulley via bluetooth low energy or an FTMS rower
+    via bluetooth low energy
     
     Then select which broadcast methode will be used. Bluetooth low energy or Ant+ or both.
     
@@ -268,8 +275,8 @@ If the script waterrowerthreads is started with -h or --help it shows the availa
     
     optional arguments:
       -h, --help            show this help message and exit
-      -i {s4,sr}, --interface {s4,sr}
-                            choose  Waterrower interface S4 monitor: s4 or Smartrow: sr
+      -i {s4,sr,ftms}, --interface {s4,sr,ftms}
+                            choose  Waterrower interface S4 monitor: s4, Smartrow: sr or an FTMS rower over Bluetooth: ftms
       -b, --blue            Broadcast Waterrower data over bluetooth low energy
       -a, --antfe           Broadcast Waterrower data over Ant+
 
